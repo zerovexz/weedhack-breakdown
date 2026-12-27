@@ -8,7 +8,7 @@ sends the login there, then downloads a second jar and runs it from memory. That
 part is WeedHack. Its code is turned into native code with JNIC, it gets around the
 Windows admin prompt, and it adds exclusions to Windows Defender.
 
-Want to check a mod yourself? I made [rat-check](https://github.com/zerovexz/rat-check)
+Want to check a mod yourself? [rat-check](https://github.com/zerovexz/rat-check) is
 based on this one.
 
 > **Careful:** this is decompiled malware source. Don't compile it or run it. The real
