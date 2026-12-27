@@ -1,10 +1,18 @@
-# WeedHack Breakdown: The "Hide Item Frame" Two-Stage Loader
+# WeedHack
 
-> **Handling warning:** this repository contains decompiled malware source. Never compile or execute any of it. The sample binaries are not hosted here; see [`artifacts/samples/`](artifacts/samples/README.md). The material is kept solely for research, detection engineering, and documentation.
+A friend sent me `Hide_Item_Frame-1.0.32.jar` after their PC got hacked. It looks like
+the normal "Hide Item Frame" mod. It's a stealer.
 
-## Bottom line
+It grabs your Minecraft login, asks an **Ethereum smart contract** where its server is,
+sends the login there, then downloads a second jar and runs it from memory. That second
+part is WeedHack. Its code is turned into native code with JNIC, it gets around the
+Windows admin prompt, and it adds exclusions to Windows Defender.
 
-A friend handed me `Hide_Item_Frame-1.0.32.jar` after their PC was compromised. Despite the name, the archive is not just a Fabric mod tweak: it is a **two-stage loader** wearing the cover of the legitimate "Hide Item Frame" mod. Stage 1 lifts Minecraft session credentials, resolves a command-and-control domain from an **Ethereum smart contract**, reports the stolen session to that server, and then pulls Stage 2 as a JAR that is loaded entirely in memory. Stage 2 ("Weedhack") is built with the **JNIC Java-to-native compiler**, uses a CMSTP-based UAC bypass, tampers with Windows Defender exclusions, and carries another in-memory classloader that may point to a further stage.
+Want to check a mod yourself? I made [rat-check](https://github.com/zerovexz/rat-check)
+based on this one.
+
+> **Careful:** this is decompiled malware source. Don't compile it or run it. The real
+> files aren't hosted here, only [their hashes](artifacts/samples/README.md).
 
 | Question | Short answer |
 | --- | --- |
@@ -16,9 +24,9 @@ A friend handed me `Hide_Item_Frame-1.0.32.jar` after their PC was compromised. 
 | Second stage | `Module.jar`, JNIC-compiled, Windows x64 and Windows ARM64 only |
 | Current gap | The native DLL payloads inside the `.dat` container have not yet been disassembled |
 
-## Chain of custody and tooling
+## How I took it apart
 
-The original sample was shared privately after an infection. No sample binaries are hosted in this repository; their SHA-256 hashes are listed under [File hashes](#file-hashes).
+The hashes of the original files are under [File hashes](#file-hashes).
 
 1. **Recaf + Vineflower** produced raw Java source from the Stage 1 JAR. That output sits in `stage1/original/` and keeps the names as recovered: `ExampleMod`, `ExampleMixin`, `Entrypoint`, `FabricAdapter`, `Helper`, and short obfuscated locals.
 2. A hand-cleaned copy sits in `stage1/deobfuscated/` with intent-revealing names:
@@ -34,7 +42,7 @@ The original sample was shared privately after an infection. No sample binaries 
 3. **Stage 1 string decoder.** `tooling/decoder/StringDecoder.java` is the offline decoder used to turn every `Helper.load(...)` call into plaintext without touching the sample. Its helper is `tooling/decoder/run-decoder.bat`. Constants from a call are pasted into `main`, compiled, and printed. All 57 call sites and their outputs are tabulated in [docs/string-mappings.md](docs/string-mappings.md).
 4. **Stage 2 decompilation.** `Module.jar` was also processed with Recaf and Vineflower. Vineflower's "hide synthetic fields" (`--decompile-inner`) option had to be turned **off** because JNIC marks real fields `ACC_SYNTHETIC`; leaving the option on drops them. The result is preserved under `stage2/recovered/`.
 
-## Stage 1: cover story and entrypoints
+## Stage 1: the fake mod
 
 ### The disguise
 
@@ -215,9 +223,9 @@ The remaining one-letter classes in the package (`B`, `d`, `F`, `H`, `i`, `K`, `
 | `dev.majanito.TelemetryHelper` | Data exfiltration. `initTelemetry(String)` appears to send stolen data to the C2; `readAllAsString()` and `readAllBytes()` are its helpers. |
 | `dev.majanito.IMCL` | In-memory `ClassLoader` matching Stage 1's `ExtraClassLoader`. Accepts `classDefinitions` and `resourceDefinitions` maps and loads classes/resources without writing to disk, which suggests Stage 2 may fetch a **Stage 3**. |
 
-### Open technical points
+### What I still don't know
 
-- **Native code is the real payload.** The Java tree exposes signatures only. Understanding what Stage 2 actually does needs IDA Pro or Ghidra on the decompressed `.dat` ranges.
+- **The real code is native.** The Java side only shows method names. Seeing what stage 2 really does means opening the unpacked `.dat` in IDA or Ghidra.
 - **CMSTP UAC bypass.** `Elevator` relies on `cmstp.exe` to elevate without a normal consent prompt, a well-documented technique ([T1218.003](https://attack.mitre.org/techniques/T1218/003/)).
 - **Defender exclusion tampering.** `Main.addDefenderExclusions()` points to modification of Defender exclusions, probably through `Set-MpPreference -ExclusionPath` after elevation.
 - **JNA dependency.** Stage 2 bundles `net.java.dev.jna` for Win32 interop (`WinDef.HWND`, `WinDef.WPARAM`, `SendMessage`).
@@ -323,7 +331,7 @@ The first column records the SHA-256 of the original sample as received. The sec
 |   `-- string-mappings.md                      # Helper.load() decode mappings
 |-- gradle/, gradlew, gradlew.bat               # Archived multi-project Gradle wrapper
 |-- build.gradle.kts, settings.gradle.kts       # Build metadata for the recovered layout
-|-- README.md                                   # This dossier
+|-- README.md                                   # This file
 `-- CHANGELOG.md, CITATION.cff, LICENSE
 ```
 
